@@ -110,5 +110,5 @@ Full lifecycle: [INSTRUCTIONS-START-STOP.md](INSTRUCTIONS-START-STOP.md) · [doc
 
 ## Acknowledgments
 
-This project would not be possible without **Erick Chou**,**John Cappobiando**, **Williams **, and **Scott**.  
+This project would not be possible without **Eric Chou**, **William Collins**, **John Capobianco**, and **Scott**.  
 Full credits: [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md)
