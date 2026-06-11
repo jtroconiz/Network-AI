@@ -1,0 +1,139 @@
+# =============================================================================
+# network-ai-lab - Docker Compose
+# =============================================================================
+# Usage:
+#   docker compose up -d --build
+#   docker compose logs -f ollama
+# =============================================================================
+
+networks:
+  network_ai_lab:
+
+services:
+
+  ollama:
+    image: ollama/ollama
+    container_name: nal-ollama
+    networks:
+      - network_ai_lab
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    environment:
+      - OLLAMA_KEEP_ALIVE=5m
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+    volumes:
+      - ./ollama/data:/root/.ollama
+    ports:
+      - ${OLLAMA_PORT:-11434}:11434
+    restart: unless-stopped
+
+  webui:
+    image: ghcr.io/ollama-webui/ollama-webui:main
+    container_name: nal-webui
+    volumes:
+      - ./webui/data:/app/backend/data
+    depends_on:
+      - ollama
+    ports:
+      - ${WEBUI_PORT:-8081}:8080
+    environment:
+      - OLLAMA_API_BASE_URL=http://ollama:11434/api
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      - network_ai_lab
+    restart: unless-stopped
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: streamlit/Dockerfile
+    container_name: nal-streamlit
+    ports:
+      - ${STREAMLIT_PORT:-8501}:8501
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - API_URL=http://api:8000
+      - API_PORT=
+      - PUBLIC_API_URL=http://127.0.0.1:${API_PORT:-9000}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:0.6b}
+      - TOPOLOGY_PROFILE=${TOPOLOGY_PROFILE:-enterprise}
+    volumes:
+      - ./automation:/app/automation:ro
+      - ./topology:/app/topology:ro
+    depends_on:
+      - ollama
+      - api
+    networks:
+      - network_ai_lab
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: nal-api
+    ports:
+      - ${API_PORT:-9000}:8000
+    environment:
+      - AI_PROVIDER=${AI_PROVIDER:-ollama}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:0.6b}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - DB_PATH=sqlite:///data/questions.db
+      - MCP_BASE_URL=http://mcp:5000
+      - AGENT_URL=http://agent:8100
+      - TOPOLOGY_PROFILE=${TOPOLOGY_PROFILE:-enterprise}
+    volumes:
+      - ./api/data:/app/data
+    depends_on:
+      - ollama
+      - mcp
+      - agent
+    networks:
+      - network_ai_lab
+    restart: unless-stopped
+
+  agent:
+    build: ./agent
+    container_name: nal-agent
+    ports:
+      - ${AGENT_PORT:-8100}:8100
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:0.6b}
+      - MCP_BASE_URL=http://mcp:5000
+    depends_on:
+      - ollama
+      - mcp
+    networks:
+      - network_ai_lab
+    restart: unless-stopped
+
+  mcp:
+    build: ./mcp-servers/network
+    container_name: nal-mcp
+    ports:
+      - ${MCP_PORT:-5000}:5000
+    environment:
+      - MCP_TRANSPORT=sse
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen3:0.6b}
+      - DEVICE_USERNAME=${DEVICE_USERNAME:-admin}
+      - DEVICE_PASSWORD=${DEVICE_PASSWORD:-admin}
+      - LAB_TYPE=${LAB_TYPE:-ceos}
+      - TOPOLOGY_ROOT=/app/topology
+    volumes:
+      - ./automation:/app/automation:ro
+      - ./topology:/app/topology:ro
+    depends_on:
+      - ollama
+    networks:
+      - network_ai_lab
+    restart: unless-stopped
